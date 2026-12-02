@@ -1,0 +1,11 @@
+// Winograd N = 7 C scalar
+// c0 c1 c2 c3 c4 c5 c6 c7 c8
+090 090 2AA 138 07D 321 1C7 38E 0DF 
+//
+// Winograd N = 9 C scalar
+// c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10
+070 3B9 119 1AD 070 2E7 0A5 373 155 25A 203 
+//
+// Winograd N = 16 C scalar
+// c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17
+3B2 3B2 1BD 1BD 328 0C9 328 0C9 287 0B7 33A 16A 287 0B7 33A 16A 1F8 12F
