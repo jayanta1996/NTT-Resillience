@@ -1,93 +1,99 @@
-# NTT Resillience
+# Monte Carlo Fault Injection Framework for FPGA NTTs
 
+This repository contains the Vivado Tcl simulation and fault-injection framework used to evaluate the **Fault Injection and Mitigation (`FIM`)** NTT architectures. Using a deterministic Linear Congruential Generator (LCG), the testbench injects single-bit (`SEU`/`SET`) and double-bit (`MBU`) upsets across active pipeline windows weighted by the **70% / 20% / 10%** FPGA resource distribution.
 
+---
 
-## Getting started
+## 1. Repository Structure
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| File | Role | Description |
+| :--- | :--- | :--- |
+| **`run_MC_sim.tcl`** | Top-Level Launcher | Opens the Vivado project, sets the target testbench and simulation fileset, launches `xsim`, and invokes `test_suite.tcl`. |
+| **`test_suite.tcl`** | Campaign Engine & Config | Holds DUT architectural parameters, LCG seed, injection mode (`MODE`), category weights, and automated golden-reference verification. |
+| **`ntt_fault_injection_report.txt`** | Detailed Run Log | Auto-generated cycle-by-cycle log recording every injection target, flipped bit position(s), and pass/fail outcome. |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## 2. Configuration Parameters
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+### A. Project & Testbench Settings (`run_MC_sim.tcl`)
+Before running a campaign, verify that the project directory, top-level testbench name, and suite script path match your local workspace:
 
+```tcl
+set PROJ_DIR        "./vivado_ntt_fim"   ;# Path to Vivado .xpr directory
+set PROJ_NAME       "ntt_fim.xpr"        ;# Vivado project filename
+set TOP_TB_NAME     "test_CT_FIM"        ;# Top-level testbench module name
+set SUITE_SCRIPT    "./test_suite.tcl"   ;# Fault-injection suite script
 ```
-cd existing_repo
-git remote add origin https://gitlab.barkhauseninstitut.org/sds/no-ec/ntt-resillience.git
-git branch -M main
-git push -uf origin main
+
+### B. DUT & Fault-Injection Settings (`test_suite.tcl`)
+Adjust the architectural parameters and injection mode inside `test_suite.tcl` to match your target NTT flavor:
+
+```tcl
+set TB_PATH         "/test_CT_FIM"        ;# Top-level testbench instance path
+set DUT_PATH        "/test_CT_FIM/dut"    ;# Path to NTT_FIM instance inside testbench
+
+set N               8                    ;# Transform size (e.g., 8, 256, 1024)
+set W               8                    ;# Datapath word width in bits
+set PAR_B           4                    ;# Parallel butterfly lanes (P)
+set TOTAL_STAGES    [expr {int(round(log($N) / log(2)))}] ;# Number of NTT stages
+set NUM_PE          [expr {$PAR_B}]         ;# Butterfly processing elements
+set NUM_ADDR        [expr {$PAR_B}]         ;# Address lines
+
+set MAX_RUNS        10000                ;# Total Monte Carlo iterations
+set LOG_FILE        "ntt_fault_injection_report.txt"
+set SEED            123456               ;# Base LCG seed for deterministic replay
+set MODE            1                    ;# 0: Single bitflip (SEU/SET), 1: Double bitflip (MBU)
 ```
 
-## Integrate with your tools
+---
 
-* [Set up project integrations](https://gitlab.barkhauseninstitut.org/sds/no-ec/ntt-resillience/-/settings/integrations)
+## 3. How to Run
 
-## Collaborate with your team
+### Option A: Headless Batch Mode (Recommended for 10,000 Runs)
+Running Vivado in batch mode avoids GUI waveform rendering overhead and significantly reduces total runtime:
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```bash
+vivado -mode batch -source run_MC_sim.tcl
+```
 
-## Test and Deploy
+### Option B: Vivado GUI / Tcl Console
+Open Vivado and run the launcher directly from the bottom Tcl Console (or via **Tools $\rightarrow$ Run Tcl Script...**):
 
-Use the built-in continuous integration in GitLab.
+```tcl
+source run_MC_sim.tcl
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+---
 
-***
+## 4. Expected Output & Result Interpretation
 
-# Editing this README
+Upon completing all `MAX_RUNS` iterations, the framework writes per-run diagnostics to `ntt_fault_injection_report.txt` and prints the summary table below to the console:
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```text
+===================================================================================
+                        FINAL FAULT TOLERANCE SUMMARY                              
+===================================================================================
+  Total Fault Injections Executed : 10000
+  Successfully Corrected (PASS)   : 9222 (92.22%)
+  Silent Data Corruption (FAILED) : 778 (7.78%)
 
-## Suggestions for a good README
+  Category 1:  3000 (100.00%)
+  Category 2 : 3680 (92.00%)
+  Category 3:  2000 (100.00%)
+  Category 4:  1000 (100.00%)
+===================================================================================
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### Understanding the Summary Metrics
 
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+* **Total Fault Injections Executed (`$MAX_RUNS`):** Number of active-window Monte Carlo trials executed.
+* **Successfully Corrected (`PASS`):** Runs where the injected fault was either masked or detected and rectified on-the-fly (`Mod-3` + `ABFT` + `DMR AGU` + `1-Hot TMR FSM`) so the final output matches the golden polynomial with zero errors.
+* **Silent Data Corruption (`FAILED`):** Runs where an unflagged error escaped to the final output.
+  * When **`MODE = 0`** (Single-bit `SEU`/`SET`), `PASS` is **100.00%** and `FAILED` is **0.00%** across all four categories.
+  * When **`MODE = 1`** (2-bit `MBU`), Categories 1, 3, and 4 remain at **100.00%**, while residual `SDC` occurs strictly in Category 2 when paired bitflips inside the modular multiplier cancel out modulo 3 ($\Delta \equiv 0 \pmod 3$).
+* **Fault Category Breakdown:**
+  * **Category 1:** Pipeline registers and bank memory buffers.
+  * **Category 2:** Butterfly arithmetic datapath (`modmult`, `modadd`, `modsub`).
+  * **Category 3:** Index tracking and Address Generation Unit (`AGU`).
+  * **Category 4:** 1-hot encoded control FSM states.
